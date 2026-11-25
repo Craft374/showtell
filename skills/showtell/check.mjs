@@ -98,6 +98,9 @@ const w = []
 validate(dg([{}], [{ id: 'ac', from: 'a', to: 'c' }]), { warnings: w })
 assert.ok(w.some(m => m.includes('"ac" 선이 "b" 밑을')), '다른 요소 밑을 지나는 선을 경고해야 합니다')
 assert.ok(/class="st-de [^"]* c-1[ "]/.test(render(dg([{ signal: 'a' }, { signal: 'b' }]), { date: 'd' })), '신호가 지나간 연결이 켜져야 합니다')
+// 대각선 이름표는 요소가 있는 칸(위·오른쪽 b) 대신 빈 칸(아래·왼쪽) 쪽으로 자란다
+const diag = render(base({ type: 'diagram', id: 'g', nodes: [{ id: 'a', label: 'A', col: 0, row: 0 }, { id: 'b', label: 'B', col: 1, row: 0 }, { id: 'c', label: 'C', col: 1, row: 1 }], edges: [{ id: 'ac', from: 'a', to: 'c', label: 'L' }], states: [{}] }), { date: 'd' })
+assert.ok(/class="st-delab[^"]*" style="[^"]*transform:translate\(-100%,0%\)/.test(diag), '대각선 이름표가 요소 쪽으로 자라면 안 됩니다')
 
 // 3) 텍스트는 이스케이프된다
 const evil = render({ title: '<script>alert(1)</script>', scenes: [{ id: 'a', title: 'a"b', stage: { type: 'lookup', id: 'l', fields: ['<b>'], records: [{ id: 'r', label: '<img src=x onerror=alert(1)>', values: ['<i>'] }], states: [{ record: 'r', say: '<svg onload=alert(1)>' }] } }] }, { date: 'd' })

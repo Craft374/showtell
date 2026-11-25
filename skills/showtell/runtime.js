@@ -59,10 +59,12 @@
   // 무대 비율(--ar)을 실제로 잰다. 렌더러 값은 글자·사진 높이를 모르는 추정이라, 무대가 화면을 넘쳐 잘리기도 한다.
   // 모든 상태 중 가장 높은 비율을 쓰면 상태가 바뀌어도 폭이 흔들리지 않는다.
   const tallest = s => { let h = 0; for (let k = 0; k < +s.dataset.n; k++) { s.dataset.s = k; h = Math.max(h, s.offsetHeight) } return h }
-  const fit = () => stages.forEach(s => {
+  const fitOne = (s, small) => {
     if (!s.offsetWidth) return // 발표 모드에서 숨은 장면은 다음에 잰다
-    const old = s.dataset.s, init = s.classList.contains('st-init')
+    const old = s.dataset.s, init = s.classList.contains('st-init'), dg = s.classList.contains('st-t-diagram')
+    let over = false
     s.classList.add('st-init')
+    s.classList.toggle('st-dsmall', !!small)
     s.style.setProperty('--ar', '0.01') // 먼저 가능한 최대 폭에서 잰다
     const w0 = s.offsetWidth, h0 = tallest(s)
     s.style.setProperty('--ar', (h0 / w0).toFixed(4))
@@ -72,18 +74,31 @@
       // 두 번 잰 값으로 L에 맞는 폭을 구한다. 그런 폭이 너무 좁으면 최대 폭으로 두고 칸 안에서 스크롤한다
       const h1 = tallest(s), L = (h0 / w0) * w1
       const c = (h0 - h1) / (w0 - w1), w = c > 0 ? (L - (h0 - c * w0)) / c : 0
-      s.style.setProperty('--ar', w >= Math.min(w0, 280) ? (L / w).toFixed(4) : '0.01')
+      // diagram은 520px 아래에서 요소 설명을 숨기므로, 설명을 보이는 동안은 그 아래로 줄이지 않는다
+      const ok = w >= Math.min(w0, dg && !small ? 521 : 280)
+      s.style.setProperty('--ar', ok ? (L / w).toFixed(4) : '0.01')
+      // diagram처럼 좁을수록 글자 줄이 늘어 더 높아지는 무대는 추정이 빗나간다. 그래도 넘치면 최대 폭으로 둔다
+      over = !ok || tallest(s) > L + 1
+      if (over) s.style.setProperty('--ar', '0.01')
     }
     // 그래도 고정 칸보다 길면 칸 안 스크롤 대신: 넓은 화면은 무대 아랫부분이 보이는 자리에 고정, 좁은 화면은 고정하지 않는다
     const col = s.closest('.st-stagecol')
     if (col) {
       col.classList.remove('st-tall'); col.style.top = ''
       const cs = getComputedStyle(col), h = tallest(s), room = parseFloat(cs.maxHeight) - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom)
-      if (h > room + 1) { col.classList.add('st-tall'); col.style.top = `${Math.round(innerHeight - h - 24)}px` }
+      if (h > room + 1) { over = true; col.classList.add('st-tall'); col.style.top = `${Math.round(innerHeight - h - 24)}px` }
     }
     s.dataset.s = old
     if (!init) { void s.offsetWidth; s.classList.remove('st-init') }
-  })
+    // 화면을 넘는 diagram은 위아래가 잘리므로 요소 설명을 숨겨 맞춘다 (설명은 비트 글·표로 보기에 남는다)
+    if (over && dg && !small) fitOne(s, true)
+  }
+  const fit = () => stages.forEach(s => fitOne(s))
+  // diagram: 글자 때문에 줄이 늘어난 비율. 화살촉 방향만 바로잡으므로 크기에는 영향이 없다
+  const dro = new ResizeObserver(es => es.forEach(({ target: d }) => {
+    if (d.offsetWidth) d.style.setProperty('--r', (d.offsetHeight / (d.offsetWidth * d.dataset.ar)).toFixed(3))
+  }))
+  document.querySelectorAll('.st-diagram').forEach(d => dro.observe(d))
   fit()
   if (document.fonts) document.fonts.ready.then(fit)
   // 휴대폰은 스크롤 중 주소창이 접히며 resize가 계속 온다. vh 기준 무대 폭은 그대로이므로 폭이 바뀔 때만 다시 잰다

@@ -576,7 +576,7 @@ function renderPhotos(st, states, ctx) {
 
 // ---------- diagram: 구성 요소와 연결. 신호가 연결을 따라 이동하고, 도착한 요소의 설명이 바뀐다 ----------
 // 칸 격자(col·row)에 요소를 놓고 연결은 중심끼리 직선으로 잇는다(요소 상자가 위를 덮는다). 자동 배치·경로 탐색은 없다.
-const D_CW = 200, D_CH = 130, D_NW = 144 // 칸 폭·높이, 요소 폭 (viewBox 단위)
+const D_CW = 200, D_CH = 130 // 칸 폭·최소 높이 (viewBox 단위). 요소 폭은 CSS에서 칸의 72%
 const dCenter = n => [(n.col + 0.5) * D_CW, (n.row + 0.5) * D_CH]
 const dEdgeBetween = (E, a, b) => E.find(e => e.from === a && e.to === b) || E.find(e => e.from === b && e.to === a)
 function diagramModel(st, states) {
@@ -602,7 +602,7 @@ function renderDiagram(st, states, ctx) {
   const eOn = (a, e) => a.show.includes(e.from) && a.show.includes(e.to)
   const hotN = (a, id) => a.focus.includes(id) || a.signal === id || a.lit.some(l => { const e = E.find(x => x.id === l); return e.from === id || e.to === id })
   const pairs = new Set(E.map(e => `${e.from}>${e.to}`))
-  let svg = '', labs = ''
+  let svg = '', labs = '', heads = ''
   for (const e of E) {
     let [x1, y1] = dCenter(node(e.from)), [x2, y2] = dCenter(node(e.to))
     const len = Math.hypot(x2 - x1, y2 - y1), ux = (x2 - x1) / len, uy = (y2 - y1) / len
@@ -611,11 +611,15 @@ function renderDiagram(st, states, ctx) {
     const pair = pairs.has(`${e.to}>${e.from}`)
     if (pair) { x1 += nx * 9; y1 += ny * 9; x2 += nx * 9; y2 += ny * 9 }
     else if (ny > 0.2 || (Math.abs(ny) <= 0.2 && nx < 0)) { nx = -nx; ny = -ny } // 이름표는 선의 위쪽, 세로선이면 오른쪽
+    // 대각선 이름표는 칸 모서리에서 옆 칸으로 자란다. 그 칸에 요소가 있고 반대쪽이 비었으면 반대쪽으로 보낸다
+    const busy = k => N.some(n => n.col === Math.floor((x1 + x2 + k * nx * D_CW) / 2 / D_CW) && n.row === Math.floor((y1 + y2 + k * ny * D_CH) / 2 / D_CH))
+    if (!pair && Math.abs(nx) > 0.3 && Math.abs(ny) > 0.3 && busy(1) && !busy(-1)) { nx = -nx; ny = -ny }
     const mx = (x1 + x2) / 2, my = (y1 + y2) / 2
-    const head = [[mx + ux * 7, my + uy * 7], [mx - ux * 6 + nx * 6, my - uy * 6 + ny * 6], [mx - ux * 6 - nx * 6, my - uy * 6 - ny * 6]].map(p => p.map(r2).join(' ')).join(' L')
     const cls = `st-v st-f${ks('s', ksf(a => eOn(a, e)))}${ks('f', ksf(a => a.lit.includes(e.id)))}${ks('c', ksf(a => a.lit.includes(e.id)))}`
     const d = `M${r2(x1)} ${r2(y1)} L${r2(x2)} ${r2(y2)}`
-    svg += `<g class="st-de ${cls}"><path class="st-del" d="${d}"/><path class="st-dpulse" d="${d}" pathLength="100"/><path class="st-dah" d="M${head}Z"/></g>`
+    svg += `<g class="st-de ${cls}"><path class="st-del" d="${d}"/><path class="st-dpulse" d="${d}" pathLength="100"/></g>`
+    // 화살촉은 늘어난 무대에서도 찌그러지지 않게 SVG 밖에 두고, 방향은 CSS가 늘어난 비율(--r)로 바로잡는다
+    heads += `<i class="st-dah st-de ${cls}" style="left:${px(mx)}%;top:${py(my)}%;--dx:${r2(ux)};--dy:${r2(uy)}"></i>`
     if (e.label) {
       // 이름표를 선의 옆쪽(법선 방향)에 붙이고, 그 방향으로 자라게 해서 선을 덮지 않는다
       const al = v => (v > 0.3 ? 0 : v < -0.3 ? -100 : -50)
@@ -623,9 +627,8 @@ function renderDiagram(st, states, ctx) {
     }
   }
   const nodes = N.map(n => {
-    const [cx, cy] = dCenter(n)
     const txt = variants(abs.map(a => (a.text[n.id] ? inline(a.text[n.id]) : null)))
-    return `<div class="st-dnode st-v st-f${ks('s', ksf(a => a.show.includes(n.id)))}${ks('f', ksf(a => hotN(a, n.id)))}${ks('c', ksf(a => a.signal === n.id))}" style="left:${px(cx)}%;top:${py(cy)}%;width:${px(D_NW)}%${n.key ? `;--col:${ctx.col(n.key)}` : ''}"><strong>${inline(n.label)}</strong>${txt.length ? `<span class="st-dgt">${stack(txt)}</span>` : ''}</div>`
+    return `<div class="st-dnode st-v st-f${ks('s', ksf(a => a.show.includes(n.id)))}${ks('f', ksf(a => hotN(a, n.id)))}${ks('c', ksf(a => a.signal === n.id))}" style="grid-area:${n.row + 1}/${n.col + 1}${n.key ? `;--col:${ctx.col(n.key)}` : ''}"><strong>${inline(n.label)}</strong>${txt.length ? `<span class="st-dgt">${stack(txt)}</span>` : ''}</div>`
   }).join('')
   // 신호 점: 신호가 없는 상태에서는 앞뒤 위치에 머문 채 숨는다 (엉뚱한 곳에서 날아오지 않게)
   let sig = ''
@@ -636,7 +639,8 @@ function renderDiagram(st, states, ctx) {
   }
   const uncs = [...N, ...E].filter(x => x.uncertain)
   const elabel = e => `${inline(node(e.from).label)} → ${inline(node(e.to).label)}`
-  let body = `<div class="st-diagram" style="aspect-ratio:${W}/${H}"><svg class="st-dsvg" viewBox="0 0 ${W} ${H}" aria-hidden="true">${svg}</svg>${sig}${labs}${nodes}</div>`
+  // 칸은 격자 줄·칸이다. 요소 글자가 칸보다 길면 모든 줄이 같이 늘어나고(--dar는 최소 높이), SVG도 같이 늘어난다
+  let body = `<div class="st-diagram" data-ar="${(H / W).toFixed(4)}" style="grid-template-columns:repeat(${W / D_CW},minmax(0,1fr));grid-template-rows:repeat(${H / D_CH},1fr);--dar:${r2((H / W) * 100)}%"><svg class="st-dsvg" viewBox="0 0 ${W} ${H}" preserveAspectRatio="none" aria-hidden="true">${svg}</svg>${heads}${sig}${labs}${nodes}</div>`
   if (uncs.length) body += uncs.map(x => `<p class="st-uncl">${x.from ? elabel(x) : inline(x.label)}${unc(x.uncertain)}</p>`).join('')
 
   const lines = abs.map(a => {
