@@ -26,17 +26,19 @@ const enc = u => encodeURI(u).replace(/#/g, '%23').replace(/\?/g, '%3F')
 function inline(s) {
   const keep = []
   const put = h => `\u0000${keep.push(h) - 1}\u0000`
+  const attr = v => esc(v.replace(/\u0000\d+\u0000/g, '')) // 속성값 안에 앞서 만든 태그가 되살아나 속성을 깨지 않게 한다
   const img = (src, alt = '') => {
+    src = src.replace(/\u0000\d+\u0000/g, '')
     const m = alt.match(/^(?:(.*)\|)?(\d+)(?:x(\d+))?$/) // 옵시디언 크기 표기: ![[a.png|300]], ![설명|300](a.png)
     const size = m ? ` width="${m[2]}"${m[3] ? ` height="${m[3]}"` : ''}` : ''
-    return put(`<img src="${esc(/^https?:/i.test(src) ? src : safeUrl(enc(dec(src) ?? src)))}" alt="${esc(m ? m[1] || '' : alt)}"${size} loading="lazy">`)
+    return put(`<img src="${esc(/^https?:/i.test(src) ? src : safeUrl(enc(dec(src) ?? src)))}" alt="${attr(m ? m[1] || '' : alt)}"${size} loading="lazy">`)
   }
   s = s.replace(/(`+)(.+?)\1(?!`)/g, (_, __, c) => put(`<code>${esc(c)}</code>`))
     .replace(/\\([\\`*_{}[\]()#+\-.!|=~<>%])/g, (_, c) => put(esc(c)))
     .replace(/!\[\[([^\]|#]+)(?:#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (_, f, a) => (path.extname(f).toLowerCase() in IMG ? img(f.trim(), a) : put(`<span class="embed">${esc(f)}</span>`)))
     .replace(/!\[([^\]]*)\]\(\s*<?((?:[^()<>\s]|\([^()\s]*\))+)>?(?:\s+"[^"]*")?\s*\)/g, (_, a, u) => img(u, a))
     .replace(/\[\[([^\]|#]*)(#[^\]|]*)?(?:\|([^\]]*))?\]\]/g, (_, f, h, a) => put(`<a class="internal-link" href="${esc(safeUrl(enc(f ? (/\.\w+$/.test(f) ? f : `${f}.md`) : '') + (h ? `#${slug(h.slice(1))}` : '')))}">${esc(a || f + (h ? ` > ${h.slice(1)}` : ''))}</a>`))
-    .replace(/\[([^\]]+)\]\(\s*<?((?:[^()<>\s]|\([^()\s]*\))+)>?(?:\s+"[^"]*")?\s*\)/g, (_, t, u) => `${put(`<a href="${esc(safeUrl(u))}"${/^https?:/i.test(u) ? ' target="_blank" rel="noopener"' : ''}>`)}${t}${put('</a>')}`)
+    .replace(/\[([^\]]+)\]\(\s*<?((?:[^()<>\s]|\([^()\s]*\))+)>?(?:\s+"[^"]*")?\s*\)/g, (_, t, u) => `${put(`<a href="${attr(safeUrl(u))}"${/^https?:/i.test(u) ? ' target="_blank" rel="noopener"' : ''}>`)}${t}${put('</a>')}`)
     .replace(/<(https?:\/\/[^>\s]+)>|https?:\/\/[^\s<>"')\]]+/g, (m, a) => { const u = a || m; return put(`<a href="${esc(u)}" target="_blank" rel="noopener">${esc(u)}</a>`) })
   s = esc(s)
     .replace(/\*\*(?=\S)(.+?)\*\*|__(?=\S)(.+?)__(?!\w)/g, (_, a, b) => `<strong>${a ?? b}</strong>`)
@@ -175,7 +177,7 @@ function properties(yaml) {
 
 // shortcut: 각주·노트 임베드(![[노트]])·mermaid·코드 색 강조는 원문/이름만 보여 준다. 요청이 오면 추가한다.
 export function mdToHtml(src) {
-  src = String(src).replace(/^﻿/, '').replace(/\r\n?/g, '\n')
+  src = String(src).replace(/^﻿/, '').replace(/\u0000/g, '') // NUL은 자리표시자와 겹친다.replace(/\r\n?/g, '\n')
   let props = ''
   const fm = /^---\n([\s\S]*?)\n---[ \t]*(?:\n|$)/.exec(src)
   if (fm) { props = properties(fm[1]); src = src.slice(fm[0].length) }
@@ -261,7 +263,13 @@ details[open]>summary.callout-title::after{transform:rotate(90deg)}
 const CLIENT = `
 const main=document.querySelector('.markdown-body'),st=document.querySelector('.status')
 const es=new EventSource('/__events?f='+encodeURIComponent(location.pathname))
-es.onmessage=e=>{const open=[...main.querySelectorAll('details')].map(d=>d.open);main.innerHTML=JSON.parse(e.data);main.querySelectorAll('details').forEach((d,i)=>{if(i<open.length)d.open=open[i]});st.textContent='갱신됨 '+new Date().toLocaleTimeString()}
+// 바뀐 블록만 갈아 끼운다: 위쪽 이미지가 다시 로드되며 스크롤이 튀지 않고, 펼친 콜아웃도 유지된다
+let prev=[...main.children].map(x=>x.outerHTML)
+es.onmessage=e=>{const t=document.createElement('template');t.innerHTML=JSON.parse(e.data);const a=[...main.children],b=[...t.content.children],next=b.map(x=>x.outerHTML)
+let s=0;while(s<a.length&&s<b.length&&prev[s]===next[s])s++
+let i=a.length,j=b.length;while(i>s&&j>s&&prev[i-1]===next[j-1]){i--;j--}
+a.slice(s,i).forEach(x=>x.remove());b.slice(s,j).forEach(x=>main.insertBefore(x,a[i]||null));prev=next
+st.textContent='갱신됨 '+new Date().toLocaleTimeString()}
 es.onopen=()=>{st.className='status';st.textContent='실시간 연결됨'}
 es.onerror=()=>{st.className='status off';st.textContent='연결 끊김 — 서버가 꺼졌습니다'}
 `

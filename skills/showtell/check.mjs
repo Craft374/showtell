@@ -131,6 +131,8 @@ fs.rmSync(tmp, { recursive: true, force: true })
   assert.ok(h.includes('&lt;script&gt;') && !h.includes('<script>') && !h.includes('javascript:'))
   assert.ok(h.includes('<a class="internal-link" href="%EB%85%B8%ED%8A%B8.md">별칭</a>') && h.includes('<mark>mark</mark>') && !h.includes('숨김'))
   assert.ok(h.includes('<img src="a.png" alt="" width="200"'))
+  for (const x of ['![a](https://e/![[onerror=alert(1)//.png]])', '![ ![[a.png]] ](b.png)', '[x](http://a/![y](https://e/onmouseover=alert(1)//))', '\u00000\u0000'])
+    assert.ok(!/<(img|a)\b[^>]*</.test(mdToHtml(x)), `속성 안에 태그가 들어감: ${x}`)
 }
 
 // 6) 인자로 준 실제 명세도 같은 충실성 검사를 한다 (예: 변환한 v2 명세)
