@@ -6,6 +6,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { validate, render, esc, imgSize, fmtNum } from './render.mjs'
+import { mdToHtml } from '../md/serve.mjs'
 
 // 표시되지 않는 필드: id·참조·설정값·이미지 경로·범위 끝 등
 const NOT_SHOWN = new Set(['type', 'id', 'key', 'tone', 'layout', 'control', 'start', 'mark', 'scale', 'view', 'area', 'frame', 'base', 'record',
@@ -118,7 +119,21 @@ assert.ok(validate({ ...ph, scenes: [{ ...ph.scenes[0], blocks: [{ type: 'photos
 assert.ok(render(ph, { date: 'd', baseDir: tmp }).includes('width="640" height="427"'))
 fs.rmSync(tmp, { recursive: true, force: true })
 
-// 5) 인자로 준 실제 명세도 같은 충실성 검사를 한다 (예: 변환한 v2 명세)
+// 5) md 라이브 뷰 파서: 옵시디언 문법, 코드 보존, 위험한 HTML·링크 무력화
+{
+  const h = mdToHtml(['---', 'tags: [a, b]', '---', '# 제목', '> [!warning]- 주의', '> 본문 **굵게**', '', '- [ ] 할 일', '- [x] 끝', '\t- 하위', '',
+    '| a | b |', '|---|:-:|', '| 1 | `x|y` |', '', '```js', '**no** ==no== <b>', '```', '<script>alert(1)</script>', '[x](javascript:alert(1)) [[노트|별칭]] ==mark== #tag %%숨김%% ![[a.png|200]]'].join('\n'))
+  assert.ok(h.includes('<span class="tag">#a</span>') && h.includes('<h1 id="제목">제목</h1>'))
+  assert.ok(/<details class="callout" data-callout="warning"[^>]*>/.test(h) && h.includes('<strong>굵게</strong>'))
+  assert.ok(h.includes('<input type="checkbox" disabled>') && h.includes('class="task done"') && /끝\n<ul><li>하위<\/li><\/ul>/.test(h))
+  assert.ok(h.includes('<th>a</th>') && h.includes('style="text-align:center"'))
+  assert.ok(h.includes('<code>**no** ==no== &lt;b&gt;</code>'), '코드 블록 원문 보존')
+  assert.ok(h.includes('&lt;script&gt;') && !h.includes('<script>') && !h.includes('javascript:'))
+  assert.ok(h.includes('<a class="internal-link" href="%EB%85%B8%ED%8A%B8.md">별칭</a>') && h.includes('<mark>mark</mark>') && !h.includes('숨김'))
+  assert.ok(h.includes('<img src="a.png" alt="" width="200"'))
+}
+
+// 6) 인자로 준 실제 명세도 같은 충실성 검사를 한다 (예: 변환한 v2 명세)
 for (const f of process.argv.slice(2)) {
   const s = JSON.parse(fs.readFileSync(f, 'utf8'))
   const dir = path.dirname(path.resolve(f)), w = []

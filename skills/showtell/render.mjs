@@ -1268,7 +1268,7 @@ const JS = fs.readFileSync(path.join(HERE, 'runtime.js'), 'utf8')
 const localDate = () => new Date().toLocaleDateString('sv') // YYYY-MM-DD (로컬 시간)
 
 // ---------- CLI ----------
-function openFile(p) {
+export function openFile(p) {
   const [cmd, args] = process.platform === 'darwin' ? ['open', [p]]
     : process.platform === 'win32' ? ['cmd', ['/c', 'start', '""', `"${p}"`]]
     : ['xdg-open', [p]]

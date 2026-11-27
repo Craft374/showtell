@@ -50,6 +50,21 @@ Claude Code 세션 안에서는 `/plugin marketplace add Craft374/showtell` 후 
 - **직접 조작**: 탭·슬라이더·구간 스크럽으로 값을 직접 바꿔 봅니다.
 - **표시 환경**: 라이트/다크는 시스템 설정을 따릅니다. 동작 줄이기, JavaScript 꺼짐, 인쇄에서도 모든 비트의 글과 데이터 표가 보입니다.
 
+## 마크다운 라이브 뷰 (`/showtell:md`)
+
+`/showtell:md <파일.md>`를 입력하면 마크다운 파일을 옵시디언 라이브 프리뷰처럼 렌더링해 브라우저로 엽니다. Claude가 알아서 쓰지는 않고, 이 명령으로만 실행됩니다.
+
+- **자동 갱신**: 에디터에서 저장할 때마다 화면이 스크롤 위치를 유지한 채 바뀝니다.
+- **로컬 서버**: Showtell 결과물 중 이 기능만 `127.0.0.1`에 작은 로컬 서버를 띄웁니다. 탭을 닫고 60초가 지나면 서버가 스스로 꺼집니다.
+- **옵시디언 문법**: 콜아웃(`> [!note]`, 접기), `[[위키링크]]`, `![[이미지.png|300]]`, `==강조==`, `#태그`, `%%주석%%`, 속성(frontmatter), 할 일 목록, 표를 지원합니다.
+  - 위키링크를 누르면 그 노트로 이동합니다.
+  - `.obsidian` 폴더가 있는 보관함이면 파일 이름만으로 보관함 전체에서 노트와 이미지를 찾습니다.
+- **원문 그대로 보이는 것**: 수식, 각주, 노트 임베드, mermaid는 렌더링하지 않습니다. md 안의 HTML 태그는 보안상 글자로 보입니다.
+
+```bash
+node skills/md/serve.mjs 노트.md   # 직접 실행 (--no-open: 브라우저를 열지 않음)
+```
+
 ## 직접 실행
 
 ```bash
@@ -74,4 +89,6 @@ skills/showtell/runtime.css       디자인 시스템 · 상태 전환
 skills/showtell/runtime.js        스크롤 비트 · 발표 모드 · 조작
 skills/showtell/example.json      모든 무대를 쓰는 예시 명세
 skills/showtell/check.mjs         자가 점검 (정방향·역방향 숫자 검사 포함)
+skills/md/SKILL.md                /showtell:md 명령 (마크다운 라이브 뷰)
+skills/md/serve.mjs               마크다운 파서 + 자동 갱신 로컬 서버
 ```
